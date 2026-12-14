@@ -1,0 +1,154 @@
+name: IPA bauen
+on:
+  workflow_dispatch:
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - name: App bauen
+        run: |
+          mkdir -p Payload/Kronenfront.app
+          cat > main.swift <<'SWIFT'
+          import UIKit
+          import WebKit
+
+          class Game: UIViewController, WKNavigationDelegate {
+              var web: WKWebView!
+              let url = URL(string: "https://kronenfront.onrender.com")!
+              override var prefersStatusBarHidden: Bool { true }
+              override var prefersHomeIndicatorAutoHidden: Bool { true }
+              override func viewDidLoad() {
+                  super.viewDidLoad()
+                  view.backgroundColor = .black
+                  let c = WKWebViewConfiguration()
+                  c.allowsInlineMediaPlayback = true
+                  c.mediaTypesRequiringUserActionForPlayback = []
+                  web = WKWebView(frame: view.bounds, configuration: c)
+                  web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                  web.scrollView.contentInsetAdjustmentBehavior = .never
+                  web.scrollView.isScrollEnabled = false
+                  web.isOpaque = false
+                  web.backgroundColor = .black
+                  web.navigationDelegate = self
+                  view.addSubview(web)
+                  load()
+              }
+              func load() { web.load(URLRequest(url: url)) }
+              func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.load() }
+              }
+          }
+
+          @main
+          class App: UIResponder, UIApplicationDelegate {
+              var window: UIWindow?
+              func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+                  window = UIWindow(frame: UIScreen.main.bounds)
+                  window?.rootViewController = Game()
+                  window?.makeKeyAndVisible()
+                  return true
+              }
+          }
+          SWIFT
+          cat > Payload/Kronenfront.app/Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+          	<key>CFBundleDisplayName</key>
+          	<string>Kronenfront</string>
+          	<key>CFBundleExecutable</key>
+          	<string>Kronenfront</string>
+          	<key>CFBundleIcons</key>
+          	<dict>
+          		<key>CFBundlePrimaryIcon</key>
+          		<dict>
+          			<key>CFBundleIconFiles</key>
+          			<array>
+          				<string>AppIcon60x60</string>
+          			</array>
+          		</dict>
+          	</dict>
+          	<key>CFBundleIcons~ipad</key>
+          	<dict>
+          		<key>CFBundlePrimaryIcon</key>
+          		<dict>
+          			<key>CFBundleIconFiles</key>
+          			<array>
+          				<string>AppIcon60x60</string>
+          				<string>AppIcon76x76</string>
+          				<string>AppIcon83.5x83.5</string>
+          			</array>
+          		</dict>
+          	</dict>
+          	<key>CFBundleIdentifier</key>
+          	<string>de.yikez.kronenfront</string>
+          	<key>CFBundleName</key>
+          	<string>Kronenfront</string>
+          	<key>CFBundlePackageType</key>
+          	<string>APPL</string>
+          	<key>CFBundleShortVersionString</key>
+          	<string>1.0</string>
+          	<key>CFBundleSupportedPlatforms</key>
+          	<array>
+          		<string>iPhoneOS</string>
+          	</array>
+          	<key>CFBundleVersion</key>
+          	<string>1</string>
+          	<key>LSRequiresIPhoneOS</key>
+          	<true/>
+          	<key>MinimumOSVersion</key>
+          	<string>15.0</string>
+          	<key>UIDeviceFamily</key>
+          	<array>
+          		<integer>1</integer>
+          		<integer>2</integer>
+          	</array>
+          	<key>UILaunchScreen</key>
+          	<dict/>
+          	<key>UIRequiresFullScreen</key>
+          	<true/>
+          	<key>UISupportedInterfaceOrientations</key>
+          	<array>
+          		<string>UIInterfaceOrientationPortrait</string>
+          		<string>UIInterfaceOrientationLandscapeLeft</string>
+          		<string>UIInterfaceOrientationLandscapeRight</string>
+          	</array>
+          </dict>
+          </plist>
+          PLIST
+          cat > icon.py <<'PY'
+          # zeichnet das App-Icon (goldene Krone auf Rot), nur Standardbibliothek
+          import struct, zlib, sys
+          def inside(x, y, pts):
+              c = False
+              for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
+                  if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax: c = not c
+              return c
+          CROWN = [(.18,.70),(.14,.30),(.34,.48),(.50,.22),(.66,.48),(.86,.30),(.82,.70)]
+          def icon(n, path):
+              rows = b''
+              for j in range(n):
+                  y = (j + .5) / n; rows += b'\0'
+                  for i in range(n):
+                      x = (i + .5) / n
+                      if inside(x, y, CROWN) or (.18 < x < .82 and .73 < y < .80): p = (245, 200, 80)
+                      else:
+                          k = 1 - ((x - .5) ** 2 + (y - .5) ** 2) * 1.3; p = (int(150 * k), int(32 * k), int(26 * k))
+                      rows += bytes(p)
+              chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+              open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows, 9)) + chunk(b'IEND', b''))
+          icon(int(sys.argv[1]), sys.argv[2])
+          PY
+          A=Payload/Kronenfront.app
+          python3 icon.py 120 "$A/AppIcon60x60@2x.png"
+          python3 icon.py 180 "$A/AppIcon60x60@3x.png"
+          python3 icon.py 152 "$A/AppIcon76x76@2x~ipad.png"
+          python3 icon.py 167 "$A/AppIcon83.5x83.5@2x~ipad.png"
+          xcrun -sdk iphoneos swiftc -parse-as-library -target arm64-apple-ios15.0 main.swift -o "$A/Kronenfront"
+          zip -r Kronenfront.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kronenfront-IPA
+          path: Kronenfront.ipa

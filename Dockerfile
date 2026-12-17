@@ -3,5 +3,5 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install
 COPY server.js ./
-COPY public/ ./public/
+COPY kronenfront-perks.js ./
 CMD ["node", "server.js"]
